@@ -1,5 +1,6 @@
 import { closeLoop, cornerFromWalls, estimateFloor, isSimple, pickSample, rayFloor } from '../core/geometry.js';
 import { createCoverage, observe } from '../core/coverage.js';
+import { orientFrame, predictCorners } from '../core/frame.js';
 
 const point = ({ x, z }) => ({ x, z });
 const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -41,6 +42,35 @@ export class Capture {
   trail = [];
   floorStarted = performance.now();
   adjustment = [];
+  frame = null;
+  preview = null;
+
+  constructor(frame = null) {
+    this.frame = frame;
+  }
+
+  get complete() {
+    return Boolean(this.frame) && this.corners.length >= this.frame.length;
+  }
+
+  openSides() {
+    return this.frame?.map(p => Boolean(p.open)) ?? [];
+  }
+
+  // The outline in real size, once two corners have pinned it down.
+  outline() {
+    return this.frame && this.corners.length >= 2 ? predictCorners(this.frame, this.corners) : null;
+  }
+
+  updatePreview() {
+    const outline = this.outline();
+    this.preview = outline && isSimple(outline) ? createCoverage(outline, this.floor.y, this.openSides()) : null;
+    if (this.preview) this.replayTrail(this.preview);
+  }
+
+  replayTrail(coverage) {
+    this.trail.forEach((camera, i) => observe(coverage, camera, this.trail[i - 1]));
+  }
 
   acceptFloor(estimate) {
     this.floor = estimate;
@@ -76,6 +106,7 @@ export class Capture {
     if (this.stage === 'corners' || this.stage === 'closing') {
       this.pruneSamples(camera.t);
       if (camera.t - (this.trail.at(-1)?.t ?? -Infinity) >= TRAIL_STEP_MS && this.trail.length < TRAIL_MAX) {
+        if (this.preview) observe(this.preview, camera, this.trail.at(-1));
         this.trail.push(camera);
       }
       this.lastAim = rayFloor(camera.position, camera.aim ?? camera.forward, this.floor.y);
@@ -171,6 +202,10 @@ export class Capture {
     const id = this.nextId++;
     this.corners.push({ ...point(position), id });
     this.wallPoints = null;
+    if (this.frame && this.corners.length === 2 && this.lastCamera) {
+      this.frame = orientFrame(this.frame, this.corners, this.lastCamera.position);
+    }
+    this.updatePreview();
     return { anchor: { id, position } };
   }
 
@@ -180,7 +215,9 @@ export class Capture {
       else this.wallPoints = null;
       return undefined;
     }
-    return this.corners.pop()?.id;
+    const id = this.corners.pop()?.id;
+    this.updatePreview();
+    return id;
   }
 
   startClosing() {
@@ -196,12 +233,23 @@ export class Capture {
     if (!isSimple(chosen)) return false;
     this.adjustment = chosen.map((corner, i) => ({ x: corner.x - raw[i].x, z: corner.z - raw[i].z }));
     if (this.closure) this.closure = { ...this.closure, useAdjusted: adjusted };
-    this.coverage = createCoverage(chosen, this.floor.y);
+    this.coverage = createCoverage(chosen, this.floor.y, this.openSides());
     // Walls that were already in view while the corners were taken count as seen.
-    this.trail.forEach((camera, i) => observe(this.coverage, camera, this.trail[i - 1]));
-    this.trail = [];
+    this.replayTrail(this.coverage);
     this.stage = 'walls';
     return true;
+  }
+
+  // The room has more corners than the frame, so carry on without it.
+  addMoreCorners() {
+    this.frame = null;
+    this.preview = null;
+    this.coverage = null;
+    this.closure = null;
+    this.adjustment = [];
+    this.stage = 'corners';
+    this.resetAim();
+    this.disarm();
   }
 
   updateAnchors(positions) {
@@ -223,7 +271,7 @@ export class Capture {
         this.corners = previous;
         return false;
       }
-      const updated = createCoverage(corners, this.floor.y);
+      const updated = createCoverage(corners, this.floor.y, this.openSides());
       const seen = new Map();
       for (const cell of this.coverage.cells) {
         if (!cell.seen) continue;

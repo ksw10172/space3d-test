@@ -86,7 +86,7 @@ select, input[type="text"] { width: 100%; min-width: 0; padding: .35rem .5rem; b
 #capture.picking h1 { font-size: 1.15rem; margin-bottom: .15rem; }
 #capture.picking .capture-header p { margin-bottom: 0; }
 #capture.picking .legend { display: none; }
-#capture.picking #capture-plan svg { max-height: 5.5rem; }
+#capture.picking #capture-plan svg { max-height: 9.5rem; }
 #capture.picking #tap { flex: 1 0 100%; min-height: 60px; font-size: 1.15rem; }
 .capture-header, .capture-bottom { position: relative; z-index: 1; }
 .plan svg { display: block; width: 100%; height: auto; max-height: 15rem; }
@@ -100,4 +100,24 @@ select, input[type="text"] { width: 100%; min-width: 0; padding: .35rem .5rem; b
 .tape-field { background: #fff; border: 1px solid #aeb8bf; padding: .5rem; border-radius: .35rem; }
 .tape-field label { margin-top: 0; }
 .tape-field p { margin: 0; }
+#marks span.next { background: #ffd23f; color: #18232c; border-color: #18232c; }
+#frame-editor svg { display: block; width: 100%; max-height: 60dvh; background: #fff; border: 1px solid #aeb8bf; border-radius: .35rem; touch-action: pan-y; user-select: none; }
+#frame-editor .area { fill: rgb(8 113 101 / .18); }
+#frame-editor .side { stroke: #087165; stroke-width: 10; }
+#frame-editor .side.open { stroke-dasharray: 22 18; stroke-width: 6; }
+button[aria-pressed="true"] { background: #163842; color: #fff; }
+#frame-editor .corner { fill: #087165; stroke: #fff; stroke-width: 6; }
+#frame-editor .corner.selected { fill: #215bb2; }
+#frame-editor .add { fill: #fff; stroke: #087165; stroke-width: 5; }
+#frame-editor text { text-anchor: middle; dominant-baseline: central; font-size: 44px; font-weight: 700; fill: #fff; }
+#frame-editor .add-text { fill: #075a50; }
+#frame-editor .grab { fill: transparent; cursor: grab; touch-action: none; }
+.button { display: inline-flex; align-items: center; min-height: 44px; margin: 0; padding: .45rem .75rem; border-radius: .35rem; background: #075a50; color: #fff; font-weight: 650; cursor: pointer; }
+.button:has(+ :focus-visible) { outline: 3px solid #215bb2; outline-offset: 2px; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.hint { margin-top: .5rem; color: #414c56; }
+.step { margin-top: 1.25rem; }
+.big { width: 100%; min-height: 60px; font-size: 1.15rem; }
+details { margin-top: 1rem; }
+summary { min-height: 44px; align-content: center; cursor: pointer; }
 [hidden] { display: none !important; }

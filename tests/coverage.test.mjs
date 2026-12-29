@@ -64,3 +64,10 @@ test('outside and out-of-range cameras cannot count the near wall', () => {
   observe(state, narrow);
   assert.equal(summary(state).walls[0].ratio, 0);
 });
+
+test('an open side has nothing to fill', () => {
+  const corners = [{ x: 0, z: 0 }, { x: 1, z: 0 }, { x: 1, z: 1 }, { x: 0, z: 1 }];
+  const state = createCoverage(corners, 0, [false, true]);
+  assert.equal(state.cells.some(cell => cell.wall === 1), false);
+  assert.equal(summary(state).walls.length, 4);
+});

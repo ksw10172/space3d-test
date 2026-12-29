@@ -20,9 +20,11 @@ function basis({ forward, up }) {
   return { forward, right: unitRight, up: cross(unitRight, forward) };
 }
 
-export function createCoverage(corners, floorY) {
+// `open` marks sides without a wall, such as the edge of a section in a larger office.
+export function createCoverage(corners, floorY, open = []) {
   const cells = [];
   wallLengths(corners).forEach((length, wall) => {
+    if (open[wall]) return;
     const count = Math.ceil(length / CELL_WIDTH - EPSILON);
     for (let i = 0; i < count; i++) {
       const u0 = i * CELL_WIDTH / length;
@@ -30,7 +32,7 @@ export function createCoverage(corners, floorY) {
       for (let band = 0; band < 2; band++) cells.push({ wall, u0, u1, band, seen: false });
     }
   });
-  return { corners: corners.map(({ x, z }) => ({ x, z })), floorY, cells };
+  return { corners: corners.map(({ x, z }) => ({ x, z })), floorY, cells, open };
 }
 
 function blocksSight(position, target, a, b) {
@@ -69,7 +71,7 @@ export function observe(state, camera, prevCamera) {
   }
 
   const { position, fovY, aspect } = camera;
-  const { corners, floorY, cells } = state;
+  const { corners, floorY, cells, open = [] } = state;
   if (!(fovY > 0 && fovY < Math.PI && aspect > 0)) return 0;
   const halfHeight = 0.9 * Math.tan(fovY / 2);
   const halfWidth = halfHeight * aspect;
@@ -98,7 +100,7 @@ export function observe(state, camera, prevCamera) {
     const depth = dot(sight, axes.forward);
     if (depth <= 0 || Math.abs(dot(sight, axes.right)) > depth * halfWidth ||
         Math.abs(dot(sight, axes.up)) > depth * halfHeight) continue;
-    if (corners.some((start, i) => i !== cell.wall &&
+    if (corners.some((start, i) => i !== cell.wall && !open[i] &&
         blocksSight(position, target, start, corners[(i + 1) % corners.length]))) continue;
     cell.seen = true;
     newlySeen++;

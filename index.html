@@ -12,29 +12,56 @@
   <main>
     <section id="home" aria-labelledby="home-title">
       <h1 id="home-title" tabindex="-1">공간 평면도</h1>
-      <p>촬영할 공간을 고르세요.</p>
+      <p>어떤 공간인가요?</p>
       <div class="actions" id="types">
         <button data-type="warehouse">창고</button>
         <button data-type="office">오피스</button>
         <button data-type="home">집</button>
       </div>
+      <div id="scopes" hidden>
+        <p>어디를 만들까요? 필요한 부분만 만들어도 됩니다.</p>
+        <div class="actions" id="scope-list">
+          <button data-scope="whole" id="scope-whole" type="button">전체</button>
+          <button data-scope="room" type="button">방 하나</button>
+          <button data-scope="section" type="button">한 구역</button>
+        </div>
+      </div>
+      <div id="parts" hidden>
+        <h2>만든 부분</h2>
+        <div class="actions" id="part-list"></div>
+      </div>
       <div class="actions">
-        <button class="secondary" id="load" type="button">저장한 결과 보기</button>
         <button class="secondary" id="load-draft" type="button" hidden>중단한 촬영 보기</button>
       </div>
       <p class="message" id="home-message" role="status"></p>
     </section>
 
     <section id="setup" aria-labelledby="setup-title" hidden>
-      <h1 id="setup-title" tabindex="-1">촬영 안내</h1>
-      <ol>
-        <li>휴대전화를 가슴 앞에 편하게 들고 바닥을 비춥니다.</li>
-        <li>구석에 원을 맞추고 1초 멈추면 저절로 찍힙니다. 찍히면 진동이 울립니다.</li>
-        <li>방을 한 바퀴 돌고 1번 구석을 다시 비추면 끝납니다.</li>
-      </ol>
-      <p id="support" role="status">이 기기에서 AR을 쓸 수 있는지 확인 중입니다.</p>
-      <p>사진과 영상은 저장하거나 보내지 않습니다.</p>
-      <button id="start-ar" type="button" disabled>카메라 촬영 시작</button>
+      <h1 id="setup-title" tabindex="-1">큰 틀 만들기</h1>
+      <p><strong>1단계.</strong> <span id="setup-guide"></span></p>
+      <div class="actions">
+        <label class="button" for="frame-picture">사진 올리기</label>
+        <input id="frame-picture" class="visually-hidden" type="file" accept="image/*">
+        <button id="frame-rect" class="secondary" type="button">네모난 방</button>
+        <button id="frame-lshape" class="secondary" type="button">ㄱ자 방</button>
+      </div>
+      <p id="frame-message" role="status"></p>
+      <div id="frame-editor"></div>
+      <p class="hint">점을 끌면 모양이 바뀝니다. 구석이 더 있으면 +를 끌어내세요.</p>
+      <p class="message" id="frame-invalid" hidden>선이 서로 겹쳤습니다. 점을 옮겨 주세요.</p>
+      <button id="frame-remove" class="secondary" type="button" disabled>고른 점 지우기</button>
+      <div id="open-field">
+        <p class="step">벽이 없이 트인 쪽이 있으면 누르세요.</p>
+        <div class="actions" id="open-sides"></div>
+      </div>
+      <label>이름 <input id="part-name" type="text" autocomplete="off" maxlength="30"></label>
+      <p class="step"><strong>2단계.</strong> 1번 구석 근처에 서서 촬영을 시작하세요. 다음에 갈 곳은 화면이 알려 줍니다.</p>
+      <button id="start-ar" class="big" type="button" disabled>이 모양으로 촬영 시작</button>
+      <p id="support" role="status">촬영할 수 있는 기기인지 확인 중입니다.</p>
+      <button id="save-drawing" class="secondary" type="button">촬영 없이 모양만 저장</button>
+      <p>올린 그림과 카메라 영상은 이 기기 밖으로 보내지 않습니다.</p>
+      <details>
+      <summary>카메라 없이 연습하기</summary>
       <fieldset>
         <legend>가상 방</legend>
         <label>방 모양
@@ -52,6 +79,7 @@
         <label class="check"><input id="sim-skip" type="checkbox"> 첫 번째 벽 건너뛰기</label>
         <button id="start-sim" type="button">가상 방 시작</button>
       </fieldset>
+      </details>
       <p class="message" id="setup-message" role="status"></p>
       <button class="secondary" id="setup-back" type="button">공간 다시 고르기</button>
     </section>
@@ -73,6 +101,7 @@
           <button id="walls" class="secondary" type="button" hidden>가려진 구석</button>
           <button id="undo" class="secondary" type="button" hidden>마지막 점 취소</button>
           <button id="close" class="secondary" type="button" hidden>다 찍었어요</button>
+          <button id="more" class="secondary" type="button" hidden>구석 더 찍기</button>
           <button id="back-corners" class="secondary" type="button" hidden>모서리로 돌아가기</button>
           <button id="use-raw" type="button" hidden>원본 쓰기</button>
           <button id="use-adjusted" class="secondary" type="button" hidden>보정한 값 쓰기</button>
@@ -87,15 +116,23 @@
       <h1 id="result-title" tabindex="-1">촬영 결과</h1>
       <div id="result-plan" class="plan"></div>
       <div id="result-stats"></div>
+      <div id="drawing-size" hidden>
+        <label>1번 벽(1번과 2번 구석 사이)의 길이를 알면 넣으세요. 나머지는 그림 비율로 계산합니다.
+          <input id="drawing-length" type="text" autocomplete="off" placeholder="예: 3.5 또는 350cm"></label>
+        <button id="drawing-apply" type="button">크기 계산</button>
+      </div>
+      <div id="grading">
       <h2>줄자 값으로 채점</h2>
       <p>벽은 오차가 5% 이내면 합격입니다. 대각선 오차는 따로 표시합니다.</p>
       <p>미터나 센티미터 또는 피트와 인치로 입력하세요. 예를 들어 3.52, 352cm, 11ft 6in을 쓸 수 있습니다.</p>
       <div id="tape-inputs"></div>
       <p id="grade-status" role="status"></p>
+      </div>
       <p class="message" id="result-message" role="status"></p>
       <div class="actions">
         <button id="json" type="button">JSON 내려받기</button>
         <button id="csv" type="button">CSV 내려받기</button>
+        <button id="part-delete" class="secondary" type="button">이 부분 지우기</button>
         <button id="result-back" class="secondary" type="button">처음으로</button>
       </div>
     </section>
