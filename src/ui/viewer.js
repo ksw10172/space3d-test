@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { OrbitControls } from '../../vendor/OrbitControls.js';
 
-const PLAIN = 0xb9c2c8;
-const linear = v => v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4;
+const PLAIN = 0xc9d1d6;
+const EYE = 1.5;
 
 export class Viewer {
   constructor(container) {
@@ -13,73 +13,94 @@ export class Viewer {
     this.labels = document.createElement('div');
     this.labels.className = 'labels';
     container.replaceChildren(this.renderer.domElement, this.labels);
-    this.camera = new THREE.PerspectiveCamera(50, 1, .05, 200);
+    this.camera = new THREE.PerspectiveCamera(50, 1, .05, 400);
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.addEventListener('change', () => this.render());
     new ResizeObserver(() => this.resize()).observe(container);
   }
 
-  /** surfaces and box come from buildSurfaces; canvases are the pictures; labels are [{ text, at }]. */
-  show({ box, surfaces }, canvases, labels, eye) {
+  /** model is y up in metres; found comes from measure(); label turns metres into text. */
+  show(model, found, label) {
     this.clear();
     this.scene = new THREE.Scene();
+    this.scene.add(new THREE.HemisphereLight(0xffffff, 0x7b868e, 2));
+    const sun = new THREE.DirectionalLight(0xffffff, .9);
+    sun.position.set(2, 5, 3);
+    this.scene.add(sun);
+
+    model.traverse(object => { if (object.isMesh) this.dress(object, found.flipped, found.named ? object.userData.wall : found.drawn); });
+    // Turn the room so its walls line up with the view and put the floor at zero.
+    const turned = new THREE.Group();
+    turned.rotation.y = found.angle;
+    turned.position.y = -found.floor;
+    turned.add(model);
+    this.scene.add(turned);
+
+    const extent = new THREE.Box3().setFromObject(turned, true);
+    const box = {
+      x0: found.x?.from ?? extent.min.x, x1: found.x?.to ?? extent.max.x,
+      z0: found.z?.from ?? extent.min.z, z1: found.z?.to ?? extent.max.z,
+      y1: found.height ?? extent.max.y
+    };
     this.box = box;
-    this.eye = eye;
-    const size = [box.x1 - box.x0, box.y1 - box.y0, box.z1 - box.z0];
-    // The plain shell sits just outside the photos and shows wherever nothing was pictured.
-    const shell = new THREE.Mesh(new THREE.BoxGeometry(...size.map(v => v + .04)),
-      new THREE.MeshBasicMaterial({ color: PLAIN, side: THREE.BackSide }));
-    shell.position.set((box.x0 + box.x1) / 2, (box.y0 + box.y1) / 2, (box.z0 + box.z1) / 2);
-    const edges = new THREE.LineSegments(new THREE.EdgesGeometry(shell.geometry), new THREE.LineBasicMaterial({ color: 0x4d5b66 }));
-    edges.position.copy(shell.position);
-    this.scene.add(shell, edges);
-    for (const { picture, positions, uvs, indices, behind, colours, filled } of surfaces) {
-      const hidden = new THREE.BufferGeometry();
-      hidden.setAttribute('position', new THREE.BufferAttribute(behind, 3));
-      hidden.setAttribute('color', new THREE.BufferAttribute(colours.map(linear), 3));
-      hidden.setIndex(new THREE.BufferAttribute(filled, 1));
-      this.scene.add(new THREE.Mesh(hidden, new THREE.MeshBasicMaterial({ vertexColors: true })));
-      const geometry = new THREE.BufferGeometry();
-      geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-      geometry.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
-      geometry.setIndex(new THREE.BufferAttribute(indices, 1));
-      const texture = new THREE.CanvasTexture(canvases[picture]);
-      texture.colorSpace = THREE.SRGBColorSpace;
-      texture.anisotropy = 4;
-      this.scene.add(new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ map: texture })));
-    }
-    this.marks = labels.map(({ text, at }) => {
-      const element = document.createElement('span');
-      element.textContent = text;
-      this.labels.append(element);
-      return { element, at: new THREE.Vector3(...at) };
-    });
+    this.marks = [];
+    const middle = [(box.x0 + box.x1) / 2, (box.z0 + box.z1) / 2];
+    if (found.width) for (const z of [box.z0, box.z1]) this.line([box.x0, .02, z], [box.x1, .02, z], label(found.width), [middle[0], .02, z]);
+    if (found.depth) for (const x of [box.x0, box.x1]) this.line([x, .02, box.z0], [x, .02, box.z1], label(found.depth), [x, .02, middle[1]]);
+    if (found.height) this.line([box.x0, 0, box.z0], [box.x0, box.y1, box.z0], label(found.height), [box.x0, box.y1 / 2, box.z0]);
     this.resize();
     this.lookFromOutside();
+  }
+
+  dress(mesh, flipped, seeThrough) {
+    const all = [mesh.material].flat().map(old => {
+      const hasColour = Boolean(old.map || old.vertexColors);
+      const colour = hasColour ? 0xffffff : old.color?.getHex() ?? PLAIN;
+      // Photos already hold the room's light, so they are shown as they are.
+      const material = hasColour
+        ? new THREE.MeshBasicMaterial({ color: colour, map: old.map, vertexColors: old.vertexColors })
+        : new THREE.MeshLambertMaterial({ color: colour });
+      material.side = flipped ? THREE.BackSide : THREE.FrontSide;
+      if (seeThrough) Object.assign(material, { transparent: true, opacity: .35, depthWrite: false });
+      old.dispose();
+      return material;
+    });
+    mesh.material = Array.isArray(mesh.material) ? all : all[0];
+    if (!mesh.geometry.attributes.normal) mesh.geometry.computeVertexNormals();
+  }
+
+  line(from, to, text, at) {
+    const geometry = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(...from), new THREE.Vector3(...to)]);
+    const drawn = new THREE.Line(geometry, new THREE.LineBasicMaterial({ color: 0x075a50, depthTest: false }));
+    drawn.renderOrder = 1;
+    this.scene.add(drawn);
+    const element = document.createElement('span');
+    element.textContent = text;
+    this.labels.append(element);
+    this.marks.push({ element, at: new THREE.Vector3(...at) });
   }
 
   clear() {
     this.scene?.traverse(object => {
       object.geometry?.dispose();
-      object.material?.map?.dispose();
-      object.material?.dispose();
+      for (const material of [object.material ?? []].flat()) {
+        material.map?.dispose();
+        material.dispose();
+      }
     });
     this.scene = null;
     this.labels.replaceChildren();
     this.marks = [];
   }
 
-  // Walls face inwards, so the ones nearest the viewer vanish and the room opens up like a doll's house.
+  // Scanned walls face inwards, so the ones nearest the viewer vanish and the room opens up like a doll's house.
   lookFromOutside() {
     const { box } = this;
-    const middle = new THREE.Vector3((box.x0 + box.x1) / 2, (box.y1 - box.y0) * .35, (box.z0 + box.z1) / 2);
-    const radius = Math.hypot(box.x1 - box.x0, box.y1 - box.y0, box.z1 - box.z0) / 2;
-    const narrow = Math.min(1, this.camera.aspect);
-    const distance = radius / Math.sin(this.camera.fov * Math.PI / 360) / narrow * .95;
-    // Start behind the place the pictures were taken from, looking at what they show.
-    const back = new THREE.Vector3(this.eye.away[0], 0, this.eye.away[1]).normalize();
+    const middle = new THREE.Vector3((box.x0 + box.x1) / 2, box.y1 * .35, (box.z0 + box.z1) / 2);
+    const radius = Math.hypot(box.x1 - box.x0, box.y1, box.z1 - box.z0) / 2;
+    const distance = radius / Math.sin(this.camera.fov * Math.PI / 360) / Math.min(1, this.camera.aspect) * .95;
     this.controls.target.copy(middle);
-    this.camera.position.copy(middle).addScaledVector(back, distance * .72).add(new THREE.Vector3(0, distance * .7, 0));
+    this.camera.position.copy(middle).add(new THREE.Vector3(distance * .4, distance * .7, distance * .6));
     this.controls.rotateSpeed = 1;
     this.controls.enableZoom = true;
     this.controls.enablePan = true;
@@ -88,9 +109,10 @@ export class Viewer {
   }
 
   lookFromInside() {
-    const at = new THREE.Vector3(0, this.eye.height, 0);
+    const { box } = this;
+    const at = new THREE.Vector3((box.x0 + box.x1) / 2, Math.min(EYE, box.y1 * .6), (box.z0 + box.z1) / 2);
     this.camera.position.copy(at);
-    this.controls.target.set(-this.eye.away[0] * .01, this.eye.height - .001, -this.eye.away[1] * .01);
+    this.controls.target.copy(at).add(new THREE.Vector3(0, -.001, -.01));
     this.controls.rotateSpeed = -.45;
     this.controls.enableZoom = false;
     this.controls.enablePan = false;

@@ -1,11 +1,11 @@
-// Finished rooms stay in this browser, including the pictures needed to draw them again.
+// Finished rooms stay in this browser, including the scan file itself.
 const request = action => new Promise((resolve, reject) => {
   action.onsuccess = () => resolve(action.result);
   action.onerror = () => reject(action.error);
 });
 
 async function open(mode) {
-  const opening = indexedDB.open('room-scans', 1);
+  const opening = indexedDB.open('room-scan-files', 1);
   opening.onupgradeneeded = () => opening.result.createObjectStore('rooms', { keyPath: 'id' });
   const database = await request(opening);
   return database.transaction('rooms', mode).objectStore('rooms');
