@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>공간 평면도</title>
+  <link rel="stylesheet" href="./styles.css">
+  <script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>
+  <script type="module" src="./src/ui/main.js"></script>
+</head>
+<body>
+  <main>
+    <section id="home" aria-labelledby="home-title">
+      <h1 id="home-title" tabindex="-1">공간 평면도</h1>
+      <p>촬영할 공간을 고르세요.</p>
+      <div class="actions" id="types">
+        <button data-type="warehouse">창고</button>
+        <button data-type="office">오피스</button>
+        <button data-type="home">집</button>
+      </div>
+      <div class="actions">
+        <button class="secondary" id="load" type="button">저장한 결과 보기</button>
+        <button class="secondary" id="load-draft" type="button" hidden>중단한 촬영 보기</button>
+      </div>
+      <p class="message" id="home-message" role="status"></p>
+    </section>
+
+    <section id="setup" aria-labelledby="setup-title" hidden>
+      <h1 id="setup-title" tabindex="-1">촬영 안내</h1>
+      <ol>
+        <li>바닥을 천천히 비춥니다.</li>
+        <li>벽과 바닥이 만나는 구석을 순서대로 찍습니다.</li>
+        <li>첫 구석을 다시 찍어 평면도를 닫습니다.</li>
+        <li>벽을 하나씩 비춘 뒤 결과를 확인합니다.</li>
+      </ol>
+      <p id="support" role="status">이 기기에서 AR을 쓸 수 있는지 확인 중입니다.</p>
+      <p>사진과 영상은 저장하거나 보내지 않습니다.</p>
+      <button id="start-ar" type="button" disabled>카메라 촬영 시작</button>
+      <fieldset>
+        <legend>가상 방</legend>
+        <label>방 모양
+          <select id="sim-room">
+            <option value="rect">직사각형</option>
+            <option value="lshape">ㄱ자형</option>
+          </select>
+        </label>
+        <label>촬영 조건
+          <select id="sim-quality">
+            <option value="normal">보통</option>
+            <option value="poor">바닥과 조준 오차가 큰 조건</option>
+          </select>
+        </label>
+        <label class="check"><input id="sim-skip" type="checkbox"> 첫 번째 벽 건너뛰기</label>
+        <button id="start-sim" type="button">가상 방 시작</button>
+      </fieldset>
+      <p class="message" id="setup-message" role="status"></p>
+      <button class="secondary" id="setup-back" type="button">공간 다시 고르기</button>
+    </section>
+
+    <section id="capture" aria-labelledby="capture-title" hidden>
+      <header class="capture-header">
+        <h1 id="capture-title" tabindex="-1">촬영</h1>
+        <p id="capture-guide"></p>
+        <p class="message" id="capture-message" role="status"></p>
+        <p class="warning" id="tracking-message" role="status"></p>
+      </header>
+      <div class="aim" aria-hidden="true"></div>
+      <div class="capture-bottom">
+        <div id="capture-plan" class="plan" hidden></div>
+        <p id="coverage-label" hidden></p>
+        <div class="actions" id="capture-actions">
+          <button id="tap" type="button" hidden>구석 찍기</button>
+          <button id="walls" class="secondary" type="button" hidden>가려진 구석 (벽마다 두 점)</button>
+          <button id="undo" class="secondary" type="button" hidden>마지막 점 취소</button>
+          <button id="close" class="secondary" type="button" hidden>닫기 단계로</button>
+          <button id="back-corners" class="secondary" type="button" hidden>모서리로 돌아가기</button>
+          <button id="use-raw" type="button" hidden>원본 쓰기</button>
+          <button id="use-adjusted" class="secondary" type="button" hidden>보정한 값 쓰기</button>
+          <button id="finish" type="button" hidden>결과 보기</button>
+          <button id="save-draft" class="secondary" type="button" hidden>촬영 기록 JSON</button>
+          <button id="capture-back" class="secondary" type="button">촬영 나가기</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="result" aria-labelledby="result-title" hidden>
+      <h1 id="result-title" tabindex="-1">촬영 결과</h1>
+      <div id="result-plan" class="plan"></div>
+      <div id="result-stats"></div>
+      <h2>줄자 값으로 채점</h2>
+      <p>벽은 오차가 5% 이내면 합격입니다. 대각선 오차는 따로 표시합니다.</p>
+      <p>미터나 센티미터 또는 피트와 인치로 입력하세요. 예를 들어 3.52, 352cm, 11ft 6in을 쓸 수 있습니다.</p>
+      <div id="tape-inputs"></div>
+      <p id="grade-status" role="status"></p>
+      <p class="message" id="result-message" role="status"></p>
+      <div class="actions">
+        <button id="json" type="button">JSON 내려받기</button>
+        <button id="csv" type="button">CSV 내려받기</button>
+        <button id="result-back" class="secondary" type="button">처음으로</button>
+      </div>
+    </section>
+  </main>
+  <canvas id="xr-canvas" hidden></canvas>
+</body>
+</html>
