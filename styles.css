@@ -53,18 +53,41 @@ select, input[type="text"] { width: 100%; min-width: 0; padding: .35rem .5rem; b
   background: transparent;
 }
 #capture:fullscreen .aim, #capture:xr-overlay .aim {
-  display: block;
+  display: none;
   position: fixed;
-  inset: 50% auto auto 50%;
-  width: 18px;
-  height: 18px;
-  border: 2px solid #fff;
-  box-shadow: 0 0 0 2px #18232c;
+  left: 50%;
+  width: 64px;
+  height: 64px;
   border-radius: 50%;
+  background: conic-gradient(#ffd23f calc(var(--hold, 0) * 1turn), rgb(255 255 255 / .75) 0);
+  -webkit-mask: radial-gradient(circle, #000 4px, transparent 5px 24px, #000 25px);
+  mask: radial-gradient(circle, #000 4px, transparent 5px 24px, #000 25px);
   transform: translate(-50%, -50%);
   pointer-events: none;
   z-index: 0;
 }
+#capture.picking:fullscreen .aim, #capture.picking:xr-overlay .aim { display: block; }
+#marks { position: fixed; inset: 0; pointer-events: none; z-index: 0; }
+#marks span {
+  position: absolute;
+  left: -14px;
+  top: -14px;
+  width: 28px;
+  height: 28px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: #075a50;
+  color: #fff;
+  font-weight: 700;
+  line-height: 24px;
+  text-align: center;
+}
+/* While aiming, the panels shrink so the camera view stays clear around the mark. */
+#capture.picking h1 { font-size: 1.15rem; margin-bottom: .15rem; }
+#capture.picking .capture-header p { margin-bottom: 0; }
+#capture.picking .legend { display: none; }
+#capture.picking #capture-plan svg { max-height: 5.5rem; }
+#capture.picking #tap { flex: 1 0 100%; min-height: 60px; font-size: 1.15rem; }
 .capture-header, .capture-bottom { position: relative; z-index: 1; }
 .plan svg { display: block; width: 100%; height: auto; max-height: 15rem; }
 #capture-plan svg { max-height: min(22dvh, 9rem); }

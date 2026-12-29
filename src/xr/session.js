@@ -1,5 +1,8 @@
 import { Quaternion, Vector3 } from 'three';
 
+// Height of the aiming mark above the screen centre (-1 to 1). It lets the phone tilt down like when reading.
+export const AIM_NDC_Y = 0.36;
+
 const vector = ({ x, y, z }) => ({ x, y, z });
 
 export async function supportsAR() {
@@ -155,10 +158,11 @@ export async function startAR({ overlay, canvas, onFrame, onTracking, onEnd }) {
         forward: vector(axis.set(0, 0, -1).applyQuaternion(orientation)),
         up: vector(axis.set(0, 1, 0).applyQuaternion(orientation)),
         // The lens centre is slightly off the screen centre, so aim through the on-screen mark.
-        aim: vector(axis.set(projection[8] / projection[0], projection[9] / projection[5], -1)
+        aim: vector(axis.set(projection[8] / projection[0], (AIM_NDC_Y + projection[9]) / projection[5], -1)
           .normalize().applyQuaternion(orientation)),
         fovY: Math.atan((1 + projection[9]) / projection[5]) + Math.atan((1 - projection[9]) / projection[5]),
-        aspect: projection[5] / projection[0]
+        aspect: projection[5] / projection[0],
+        lens: { sx: projection[0], sy: projection[5], ox: projection[8], oy: projection[9] }
       };
       const floorSamples = [];
       for (const hit of frame.getHitTestResults(hitSource)) {

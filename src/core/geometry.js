@@ -21,6 +21,23 @@ export function rayFloor(origin, dir, floorY) {
   };
 }
 
+// Screen position of a 3D point as fractions of the screen, or null when it is behind the camera.
+export function toScreen({ position, forward, up, lens }, target) {
+  const d = { x: target.x - position.x, y: target.y - position.y, z: target.z - position.z };
+  const along = axis => d.x * axis.x + d.y * axis.y + d.z * axis.z;
+  const right = {
+    x: forward.y * up.z - forward.z * up.y,
+    y: forward.z * up.x - forward.x * up.z,
+    z: forward.x * up.y - forward.y * up.x,
+  };
+  const depth = along(forward);
+  if (depth < 0.05) return null;
+  return {
+    x: (1 + lens.sx * along(right) / depth - lens.ox) / 2,
+    y: (1 - lens.sy * along(up) / depth + lens.oy) / 2,
+  };
+}
+
 export function estimateFloor(samples) {
   const heights = samples.filter(({ y, normalY }) => Number.isFinite(y) && normalY > 0.9)
     .map(({ y }) => y)

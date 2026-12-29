@@ -1,8 +1,8 @@
 import { summary } from '../core/coverage.js';
-import { formatM, isSimple } from '../core/geometry.js';
+import { formatM, isSimple, toScreen } from '../core/geometry.js';
 import { buildResult, toCSV } from '../core/report.js';
 import { createSim } from '../sim/room.js';
-import { sessionErrorMessage, startAR, supportsAR } from '../xr/session.js';
+import { AIM_NDC_Y, sessionErrorMessage, startAR, supportsAR } from '../xr/session.js';
 import { Capture } from './capture.js';
 import { drawPlan } from './plan.js';
 import { download, draftKey, load, percent, resultKey, showResult, store } from './results.js';
@@ -93,14 +93,16 @@ function renderCapture({ plan = true } = {}) {
       guide = '아직 바닥을 찾지 못했습니다. 조명을 켜거나 무늬가 있는 바닥을 천천히 비추세요.';
     }
   } else if (picking) {
-    title = '모서리 찍기';
+    title = wallPoints ? '가려진 구석' : `${corners.length + 1}번 구석`;
     const nextWall = wallPoints?.length < 2 ? '첫 번째' : '두 번째';
     const nextPoint = wallPoints?.length % 2 === 0 ? '첫' : '둘째';
-    guide = wallPoints ? `${nextWall} 벽의 ${nextPoint} 점을 벽과 바닥이 만나는 선에 맞추세요.` :
-      `찍은 모서리 ${corners.length}개. 방을 한 방향으로 돌며 구석을 찍으세요.`;
+    if (wallPoints) guide = `${nextWall} 벽과 바닥이 만나는 선의 ${nextPoint} 점에 원을 맞추고 멈추세요.`;
+    else if (scan.lastAim && scan.closesLoop(scan.lastAim)) guide = '1번 구석입니다. 그대로 멈추면 평면도가 완성됩니다.';
+    else if (corners.length >= 3) guide = '다음 구석을 비추세요. 다 돌았으면 1번 구석을 다시 비추세요.';
+    else guide = '바닥 구석에 원을 맞추고 1초 멈추면 찍힙니다.';
   } else if (closing) {
     title = '평면도 닫기';
-    guide = '첫 구석을 다시 비추고 찍으세요.';
+    guide = '1번 구석에 원을 맞추고 1초 멈추세요.';
   } else if (deciding) {
     title = '닫기 길이 확인';
     guide = `첫 구석과 다시 찍은 구석 사이 ${formatM(closure.error)} (둘레의 ${percent(closure.errorPct)}).`;
@@ -108,7 +110,7 @@ function renderCapture({ plan = true } = {}) {
     if (closure.maxWallChangePct > 3) guide += ' 보정하면 벽 길이가 3% 넘게 바뀝니다. 원본을 기본으로 둡니다.';
   } else {
     title = '벽 비추기';
-    guide = '휴대전화를 천천히 돌려 벽의 위아래를 비추세요.';
+    guide = '회색 벽만 천천히 비추세요. 바로 결과를 봐도 됩니다.';
   }
 
   setText('capture-title', interrupted ? '중단한 촬영' : title);
@@ -116,18 +118,18 @@ function renderCapture({ plan = true } = {}) {
     ? `찍은 모서리 ${corners.length}개. 남은 평면도와 촬영 기록을 확인할 수 있습니다.`
     : guide);
   show('tap', live && (picking || closing));
-  setText('tap', closing ? '첫 구석 다시 찍기' : wallPoints ? '벽 점 찍기' : '구석 찍기');
+  setText('tap', '지금 찍기');
   const aim = scan.lastAim;
   const shallow = scan.downAngleDeg != null && scan.downAngleDeg < 30;
   const warning = trackingMessage();
   if ((picking || closing) && live && shallow && !trackingLost) {
-    setText('tracking-message', [warning, '아래를 보는 각이 30도보다 작습니다. 찍을 곳에 더 다가가세요.'].filter(Boolean).join(' '));
+    setText('tracking-message', [warning, '너무 멉니다. 구석으로 한두 걸음 다가가세요.'].filter(Boolean).join(' '));
   } else {
     setText('tracking-message', warning);
   }
   get('tap').disabled = trackingLost || shallow || !aim || performance.now() - lastPose > 500;
   show('walls', live && picking);
-  setText('walls', wallPoints ? '벽 두 점 찍기 취소' : '가려진 구석 (벽마다 두 점)');
+  setText('walls', wallPoints ? '벽 두 점 찍기 취소' : '가려진 구석');
   show('undo', live && picking && Boolean(corners.length || wallPoints));
   show('close', live && picking && corners.length >= 3 && !wallPoints);
   show('back-corners', live && (closing || deciding));
@@ -139,6 +141,9 @@ function renderCapture({ plan = true } = {}) {
   setText('capture-back', interrupted ? '처음으로' : '촬영 나가기');
   show('coverage-label', Boolean(coverage));
 
+  get('capture').classList.toggle('picking', live && (picking || closing));
+  get('aim').style.setProperty('--hold', trackingLost ? 0 : scan.holdProgress());
+
   if (plan) {
     const covered = coverage ? summary(coverage) : null;
     drawPlan(get('capture-plan'), scan.planCorners(), covered, closed);
@@ -146,6 +151,20 @@ function renderCapture({ plan = true } = {}) {
     lastPlan = performance.now();
     planDirty = false;
   }
+}
+
+// Numbered dots stay on the taken corners so the user can see what is done and where to close.
+function drawMarks(camera) {
+  const marks = scan.stage === 'corners' || scan.stage === 'closing' ? scan.corners : [];
+  const layer = get('marks');
+  while (layer.children.length > marks.length) layer.lastChild.remove();
+  marks.forEach((corner, i) => {
+    const mark = layer.children[i] ?? layer.appendChild(document.createElement('span'));
+    mark.textContent = i + 1;
+    const spot = toScreen(camera, { ...corner, y: scan.floor.y });
+    mark.hidden = !spot || spot.x < 0 || spot.x > 1 || spot.y < 0 || spot.y > 1;
+    if (!mark.hidden) mark.style.transform = `translate(${spot.x * innerWidth}px, ${spot.y * innerHeight}px)`;
+  });
 }
 
 function begin(nextMode) {
@@ -159,6 +178,7 @@ function begin(nextMode) {
   press = null;
   lastPose = -Infinity;
   clearTimeout(floorTimer);
+  get('marks').replaceChildren();
   setText('capture-message', '');
   renderCapture();
   openScreen('capture');
@@ -195,15 +215,13 @@ function onTracking(event) {
   }
   if (event === 'lost' || event === 'restored') {
     trackingLost = event === 'lost';
-    scan.samples = [];
-    scan.lastAim = null;
-    scan.downAngleDeg = null;
+    scan.resetAim();
     scan.previousCamera = null;
   } else if (event === 'anchor-lost' || event === 'anchor-restored') {
     anchorLost = event === 'anchor-lost';
   } else if (event === 'jump') {
     jumped = true;
-    scan.samples = [];
+    scan.resetAim();
     scan.previousCamera = null;
   }
   renderCapture({ plan: false });
@@ -227,6 +245,12 @@ listen('start-ar', async () => {
         const moved = scan.updateAnchors(anchorPositions);
         const changed = scan.onFrame(camera, floorSamples);
         planDirty ||= moved || (scan.stage === 'walls' && changed);
+        drawMarks(camera);
+        const pressing = press && performance.now() - press.t < 1500;
+        if (scan.holdProgress() === 1 && !pressing) {
+          take(scan.samples, camera.t);
+          return;
+        }
         renderCapture({ plan: planDirty && lastPlan < camera.t - 100 });
       },
       onTracking(event) { if (scan === active && !interrupted) onTracking(event); },
@@ -256,6 +280,8 @@ listen('start-ar', async () => {
 function take(samples, pressT) {
   const { anchor, message } = scan.tap(samples, pressT);
   if (anchor) xr?.anchor(anchor.id, anchor.position);
+  if (!message) jumped = false;
+  if (mode === 'ar') navigator.vibrate?.(message ? [40, 60, 40] : 80);
   setText('capture-message', message ?? '');
   if (scan.stage === 'closure' && scan.closure.useAdjusted) useClosure(true);
   else renderCapture();
@@ -287,24 +313,25 @@ listen('tap', event => {
 });
 listen('walls', () => {
   scan.wallPoints = scan.wallPoints ? null : [];
+  scan.disarm();
   setText('capture-message', '');
   renderCapture();
 });
 listen('undo', () => {
   const id = scan.undo();
   if (id != null) xr?.removeAnchor(id);
+  scan.disarm();
   setText('capture-message', '');
   renderCapture();
 });
 listen('close', () => {
-  setText('capture-message', scan.startClosing() ? '' : '벽이 교차합니다. 모서리가 방을 도는 순서대로 찍혔는지 확인하세요.');
-  renderCapture();
+  scan.closure = null;
+  useClosure(false);
 });
 listen('back-corners', () => {
   scan.stage = scan.stage === 'closure' ? 'closing' : 'corners';
-  scan.samples = [];
-  scan.lastAim = null;
-  scan.downAngleDeg = null;
+  scan.resetAim();
+  scan.disarm();
   scan.closure = null;
   setText('capture-message', '');
   renderCapture();
@@ -435,5 +462,6 @@ get('types').addEventListener('click', event => {
   openScreen('setup');
 });
 
+get('aim').style.top = `${(1 - AIM_NDC_Y) * 50}%`;
 openHome();
 void checkSupport();

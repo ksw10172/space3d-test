@@ -28,10 +28,9 @@
     <section id="setup" aria-labelledby="setup-title" hidden>
       <h1 id="setup-title" tabindex="-1">촬영 안내</h1>
       <ol>
-        <li>바닥을 천천히 비춥니다.</li>
-        <li>벽과 바닥이 만나는 구석을 순서대로 찍습니다.</li>
-        <li>첫 구석을 다시 찍어 평면도를 닫습니다.</li>
-        <li>벽을 하나씩 비춘 뒤 결과를 확인합니다.</li>
+        <li>휴대전화를 가슴 앞에 편하게 들고 바닥을 비춥니다.</li>
+        <li>구석에 원을 맞추고 1초 멈추면 저절로 찍힙니다. 찍히면 진동이 울립니다.</li>
+        <li>방을 한 바퀴 돌고 1번 구석을 다시 비추면 끝납니다.</li>
       </ol>
       <p id="support" role="status">이 기기에서 AR을 쓸 수 있는지 확인 중입니다.</p>
       <p>사진과 영상은 저장하거나 보내지 않습니다.</p>
@@ -64,15 +63,16 @@
         <p class="message" id="capture-message" role="status"></p>
         <p class="warning" id="tracking-message" role="status"></p>
       </header>
-      <div class="aim" aria-hidden="true"></div>
+      <div id="marks" aria-hidden="true"></div>
+      <div class="aim" id="aim" aria-hidden="true"></div>
       <div class="capture-bottom">
         <div id="capture-plan" class="plan" hidden></div>
         <p id="coverage-label" hidden></p>
         <div class="actions" id="capture-actions">
-          <button id="tap" type="button" hidden>구석 찍기</button>
-          <button id="walls" class="secondary" type="button" hidden>가려진 구석 (벽마다 두 점)</button>
+          <button id="tap" type="button" hidden>지금 찍기</button>
+          <button id="walls" class="secondary" type="button" hidden>가려진 구석</button>
           <button id="undo" class="secondary" type="button" hidden>마지막 점 취소</button>
-          <button id="close" class="secondary" type="button" hidden>닫기 단계로</button>
+          <button id="close" class="secondary" type="button" hidden>다 찍었어요</button>
           <button id="back-corners" class="secondary" type="button" hidden>모서리로 돌아가기</button>
           <button id="use-raw" type="button" hidden>원본 쓰기</button>
           <button id="use-adjusted" class="secondary" type="button" hidden>보정한 값 쓰기</button>

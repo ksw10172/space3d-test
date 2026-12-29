@@ -7,6 +7,15 @@ const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 // Early plane heights drift while the phone maps the room; a table top is too close to a standing phone.
 const FLOOR_SCAN_MS = 2500;
 const MIN_PHONE_HEIGHT = 0.9;
+// Holding the mark still takes the corner, so nobody has to press a button while aiming.
+const HOLD_MS = 1000;
+const HOLD_RADIUS = 0.05;
+// The mark must travel before the next automatic corner, or one pause would take two.
+const REARM_DISTANCE = 0.5;
+const REARM_WALL_POINT = 0.25;
+const CLOSE_RADIUS = 0.5;
+const TRAIL_STEP_MS = 100;
+const TRAIL_MAX = 3000;
 const JUMP = 0.15;
 const JUMP_FRAME_MS = 100;
 
@@ -26,6 +35,10 @@ export class Capture {
   coverage = null;
   previousCamera = null;
   nextId = 0;
+  hold = null;
+  rearmFrom = null;
+  armed = false;
+  trail = [];
   floorStarted = performance.now();
   adjustment = [];
 
@@ -62,10 +75,16 @@ export class Capture {
     }
     if (this.stage === 'corners' || this.stage === 'closing') {
       this.pruneSamples(camera.t);
+      if (camera.t - (this.trail.at(-1)?.t ?? -Infinity) >= TRAIL_STEP_MS && this.trail.length < TRAIL_MAX) {
+        this.trail.push(camera);
+      }
       this.lastAim = rayFloor(camera.position, camera.aim ?? camera.forward, this.floor.y);
       this.downAngleDeg = this.lastAim?.downAngleDeg ?? 0;
       if (this.lastAim && this.downAngleDeg >= 30) {
         this.samples.push({ ...point(this.lastAim), t: camera.t });
+        this.updateHold(camera.t);
+      } else {
+        this.hold = null;
       }
     }
     if (this.stage === 'walls') {
@@ -76,11 +95,46 @@ export class Capture {
     return false;
   }
 
+  updateHold(t) {
+    const aim = point(this.lastAim);
+    this.rearmFrom ??= aim;
+    const travel = this.wallPoints ? REARM_WALL_POINT : REARM_DISTANCE;
+    if (distance(aim, this.rearmFrom) >= travel) this.armed = true;
+    if (!this.hold || t - this.hold.last > 200 || distance(aim, this.hold) > HOLD_RADIUS) {
+      this.hold = { ...aim, start: t };
+    }
+    this.hold.last = t;
+  }
+
+  disarm() {
+    this.hold = null;
+    this.armed = false;
+    this.rearmFrom = this.lastAim && point(this.lastAim);
+  }
+
+  resetAim() {
+    this.samples = [];
+    this.lastAim = null;
+    this.downAngleDeg = null;
+    this.hold = null;
+  }
+
+  // 0 to 1; at 1 the point under the mark can be taken without a press.
+  holdProgress() {
+    if (!this.armed || !this.hold) return 0;
+    return Math.min(1, (this.hold.last - this.hold.start) / HOLD_MS);
+  }
+
+  closesLoop(position) {
+    return this.corners.length >= 3 && distance(this.corners[0], position) < CLOSE_RADIUS;
+  }
+
   pruneSamples(t) {
     this.samples = this.samples.filter(sample => sample.t >= t - 1000);
   }
 
   tap(samples, pressT) {
+    this.disarm();
     const selected = pickSample(samples, pressT);
     if (!selected) return { message: '조준점을 바닥에 두고 잠시 멈춘 뒤 다시 찍으세요.' };
     const measured = point(selected);
@@ -105,7 +159,13 @@ export class Capture {
       Object.assign(position, point(corner));
     }
 
-    if (this.corners.some(corner => distance(corner, position) < .01)) {
+    if (this.closesLoop(position)) {
+      this.closure = closeLoop(this.corners.map(point), point(position));
+      this.wallPoints = null;
+      this.stage = 'closure';
+      return {};
+    }
+    if (this.corners.some(corner => distance(corner, position) < .05)) {
       return { message: '이미 찍은 모서리입니다. 다음 구석을 찍으세요.' };
     }
     const id = this.nextId++;
@@ -126,19 +186,20 @@ export class Capture {
   startClosing() {
     if (!isSimple(this.corners)) return false;
     this.stage = 'closing';
-    this.samples = [];
-    this.lastAim = null;
-    this.downAngleDeg = null;
+    this.resetAim();
     return true;
   }
 
   startWalls(adjusted) {
     const raw = this.corners.map(point);
-    const chosen = adjusted ? this.closure.adjusted : this.closure.raw;
+    const chosen = adjusted ? this.closure.adjusted : raw;
     if (!isSimple(chosen)) return false;
     this.adjustment = chosen.map((corner, i) => ({ x: corner.x - raw[i].x, z: corner.z - raw[i].z }));
-    this.closure = { ...this.closure, useAdjusted: adjusted };
+    if (this.closure) this.closure = { ...this.closure, useAdjusted: adjusted };
     this.coverage = createCoverage(chosen, this.floor.y);
+    // Walls that were already in view while the corners were taken count as seen.
+    this.trail.forEach((camera, i) => observe(this.coverage, camera, this.trail[i - 1]));
+    this.trail = [];
     this.stage = 'walls';
     return true;
   }
