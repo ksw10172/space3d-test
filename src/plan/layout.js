@@ -1,7 +1,10 @@
 // A plan is a room and its furniture in metres. The origin is the middle of the floor; x runs right, z towards the viewer.
 // turn is in degrees; at 0 a piece of furniture faces +z.
 
-export const KINDS = ['bed', 'desk', 'table', 'chair', 'sofa', 'wardrobe', 'shelf', 'drawers', 'tv', 'plant', 'lamp', 'rug', 'box'];
+export const KINDS = ['bed', 'desk', 'table', 'chair', 'officechair', 'armchair', 'sofa', 'wardrobe', 'shelf', 'drawers', 'cabinet', 'cart',
+  'tv', 'plant', 'lamp', 'rug', 'cat', 'bin', 'box'];
+const OPENINGS = ['window', 'door', 'picture', 'board'];
+export const LAYOUTS = 3;
 const SNAP = .08;
 const TOUCH = .01;
 const rad = degrees => degrees * Math.PI / 180;
@@ -26,7 +29,7 @@ export function readPlan(raw) {
     openings: (Array.isArray(raw.room.openings) ? raw.room.openings : []).slice(0, 40)
       .filter(opening => ['back', 'front', 'left', 'right'].includes(opening?.wall))
       .map(({ wall, kind, at, width: wide, height, bottom }) => ({
-        wall, kind: kind === 'door' ? 'door' : 'window', at: number(at, -25, 25, 0),
+        wall, kind: OPENINGS.includes(kind) ? kind : 'window', at: number(at, -25, 25, 0),
         width: number(wide, .2, 20, .9), height: number(height, .2, 5, 1.2), bottom: number(bottom, 0, 5, kind === 'door' ? 0 : .9)
       }))
   };
@@ -39,7 +42,26 @@ export function readPlan(raw) {
       measured: item.measured === true
     });
   });
-  return { name: text(raw.name, '방'), room, items };
+  // Every arrangement keeps its own [x, z, turn] for each piece; the active one is also what items hold.
+  const active = Math.round(number(raw.active, 0, LAYOUTS - 1, 0));
+  const layouts = Array.from({ length: LAYOUTS }, (_, i) => items.map((item, k) => {
+    const [x, z, turn] = (i !== active && raw.layouts?.[i]?.[k]) || [];
+    return spot(settle(room, { ...item, x: number(x, -25, 25, item.x), z: number(z, -25, 25, item.z), turn: number(turn, -3600, 3600, item.turn) }));
+  }));
+  const light = { time: number(raw.light?.time, 0, 1, .35), lamps: number(raw.light?.lamps, 0, 1, .8) };
+  return { name: text(raw.name, '방'), room, items, layouts, active, light };
+}
+
+const spot = ({ x, z, turn }) => [x, z, turn];
+
+/** Puts the furniture where another arrangement has it, after keeping the present one. */
+export function switchLayout(plan, next) {
+  const layouts = plan.layouts.map((layout, i) => (i === plan.active ? plan.items.map(spot) : layout));
+  const items = plan.items.map((item, k) => {
+    const [x, z, turn] = layouts[next][k];
+    return settle(plan.room, { ...item, x, z, turn });
+  });
+  return { ...plan, layouts, items, active: next };
 }
 
 /** Half the floor space the turned piece takes up along x and z. */

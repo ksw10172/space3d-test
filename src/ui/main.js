@@ -121,7 +121,7 @@ async function openHome() {
     button.addEventListener('click', async () => {
       try {
         const record = await loadRoom(id);
-        if (record.plan) openPlan(record);
+        if (record.plan) openPlan({ ...record, plan: readPlan(record.plan) });
         else await open(record);
       } catch {
         setText('home-message', '저장한 공간을 열지 못했습니다.');

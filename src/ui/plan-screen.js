@@ -1,4 +1,4 @@
-import { clashes, settle } from '../plan/layout.js';
+import { clashes, settle, switchLayout } from '../plan/layout.js';
 import { Editor } from './editor.js';
 
 const get = id => document.getElementById(id);
@@ -27,6 +27,14 @@ export class PlanScreen {
         else this.describe();
       });
     }
+    for (const button of get('layouts').children) button.addEventListener('click', () => this.switchTo(Number(button.value)));
+    for (const side of ['time', 'lamps']) {
+      get(side).addEventListener('input', event => {
+        this.plan.light = { ...this.plan.light, [side]: event.target.value / 100 };
+        this.editor.light(this.plan.light);
+      });
+      get(side).addEventListener('change', () => this.onChange(this.plan));
+    }
     get('plan-view').addEventListener('keydown', event => this.key(event));
   }
 
@@ -39,7 +47,25 @@ export class PlanScreen {
     this.past = [];
     this.editor.show(plan);
     get('piece').replaceChildren(new Option('가구를 고르세요', ''), ...plan.items.map(({ id, name }) => new Option(name, id)));
+    get('room-size').textContent = `방 크기 ${Math.round(plan.room.width * 100)} × ${Math.round(plan.room.depth * 100)} cm`;
+    for (const side of ['time', 'lamps']) get(side).value = Math.round(plan.light[side] * 100);
+    this.markLayout();
     this.select(null);
+  }
+
+  markLayout() {
+    for (const button of get('layouts').children) button.setAttribute('aria-pressed', Number(button.value) === this.plan.active);
+  }
+
+  switchTo(next) {
+    if (next === this.plan.active) return;
+    // The editor holds the same plan object, so it is changed in place.
+    Object.assign(this.plan, switchLayout(this.plan, next));
+    this.past = [];
+    for (const item of this.plan.items) this.editor.place(item);
+    this.markLayout();
+    this.select(this.selected);
+    this.onChange(this.plan);
   }
 
   close() {

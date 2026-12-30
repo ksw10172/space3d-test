@@ -25,7 +25,7 @@ button:active, .button:active { background: #163842; color: #fff; }
 .message { color: #7a260c; }
 .message:empty { display: none; }
 label:not(.button) { display: grid; gap: .25rem; margin-block: .75rem; }
-input:not([type="file"]), select { width: 100%; min-height: 44px; padding: .35rem .5rem; border: 1px solid #65747f; border-radius: .35rem; background: #fff; color: inherit; }
+input:not([type="file"], [type="range"]), select { width: 100%; min-height: 44px; padding: .35rem .5rem; border: 1px solid #65747f; border-radius: .35rem; background: #fff; color: inherit; }
 progress { width: 100%; height: 1rem; accent-color: #075a50; }
 #view, #plan-view { position: relative; width: 100%; height: min(62dvh, 34rem); overflow: hidden; border: 1px solid #aeb8bf; border-radius: .35rem; }
 #plan-view { height: min(50dvh, 34rem); }
@@ -39,3 +39,17 @@ dt { color: #414c56; }
 dd { margin: 0; font-weight: 650; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 [hidden] { display: none !important; }
+
+/* The furniture screen is dark, so the lit room stands out. */
+body:has(#plan:not([hidden])) { background: #10121c; color: #f4ead8; }
+#plan .hint { color: #b9b3c2; }
+#plan .message { color: #ff9b86; }
+#plan button { background: #262a3b; border-color: #6f7690; color: #f4ead8; }
+#plan button:active, #plan button[aria-pressed="true"] { background: #f08a3c; border-color: #f08a3c; color: #1a1220; }
+#plan input:not([type="range"]), #plan select { background: #1b1e2c; border-color: #6f7690; color: #f4ead8; }
+#plan :focus-visible { outline-color: #8fc3ff; }
+#plan-view { border-color: #2c3044; background: radial-gradient(circle at 50% 45%, #23263a, #10121c 75%); }
+#plan-view canvas { image-rendering: pixelated; }
+.layouts { display: grid; grid-template-columns: repeat(3, 1fr); gap: .5rem; margin-block: .75rem; }
+.lights { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+input[type="range"] { width: 100%; min-height: 44px; margin: 0; accent-color: #f08a3c; }

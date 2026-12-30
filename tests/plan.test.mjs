@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { clashes, overlaps, readPlan, settle } from '../src/plan/layout.js';
+import { clashes, LAYOUTS, overlaps, readPlan, settle, switchLayout } from '../src/plan/layout.js';
 
 const room = { width: 4, depth: 3 };
 const piece = values => ({ id: 0, kind: 'box', width: 1, depth: 1, height: 1, x: 0, z: 0, turn: 0, ...values });
@@ -10,10 +10,22 @@ test('the example room is complete and nothing overlaps', () => {
   const raw = JSON.parse(readFileSync(new URL('../rooms/example.json', import.meta.url)));
   const plan = readPlan(raw);
   assert.equal(plan.items.length, raw.items.length);
-  for (const [i, item] of plan.items.entries()) {
-    assert.equal(item.kind, raw.items[i].kind);
-    assert.deepEqual(clashes(plan.items, item).map(({ name }) => name), [], item.name);
+  plan.items.forEach((item, i) => assert.equal(item.kind, raw.items[i].kind));
+  for (let i = 0; i < LAYOUTS; i++) {
+    const { items } = switchLayout(plan, i);
+    for (const item of items) assert.deepEqual(clashes(items, item).map(({ name }) => name), [], `${item.name}, ${i + 1}`);
   }
+});
+
+test('arrangements remember their own places but share sizes', () => {
+  const plan = readPlan({ room: { width: 4, depth: 3 }, items: [{ kind: 'desk', width: 1, depth: .5, x: 1, z: 0 }] });
+  assert.equal(plan.layouts.length, LAYOUTS);
+  plan.items = [{ ...plan.items[0], x: -1, width: 1.2 }];
+  const second = switchLayout(plan, 1);
+  assert.deepEqual([second.items[0].x, second.items[0].width, second.active], [1, 1.2, 1]);
+  assert.equal(switchLayout(second, 0).items[0].x, -1);
+  const again = readPlan(JSON.parse(JSON.stringify(switchLayout(second, 0))));
+  assert.deepEqual([again.items[0].x, again.layouts[1][0][0]], [-1, 1]);
 });
 
 test('furniture stays inside and sits flush near a wall', () => {
