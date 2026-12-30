@@ -23,6 +23,9 @@
         <li>이 화면에서 ‘스캔 파일 올리기’를 누르고 그 파일을 고릅니다.</li>
       </ol>
       <p class="hint">결제 창이 나오면 닫아 주세요. 올린 파일은 이 기기 밖으로 보내지 않습니다.</p>
+      <h2>가구 옮겨 보기</h2>
+      <p>예시 방에서 가구를 끌어 옮기고 돌려 볼 수 있습니다.</p>
+      <button id="example" type="button">예시 방 열기</button>
       <div id="saved" hidden>
         <h2>저장한 공간</h2>
         <div class="actions" id="rooms"></div>
@@ -49,6 +52,33 @@
       <div class="actions">
         <button id="back" type="button">다른 곳 열기</button>
         <button id="delete" class="secondary" type="button">지우기</button>
+      </div>
+    </section>
+
+    <section id="plan" aria-labelledby="plan-title" hidden>
+      <h1 id="plan-title" tabindex="-1"></h1>
+      <div id="plan-view" tabindex="0" role="group" aria-label="방 그림. 가구를 고른 뒤 화살표 키로 옮길 수 있습니다."></div>
+      <p id="plan-hint">가구를 끌면 옮겨지고, 빈 곳을 끌면 방이 돌아갑니다.</p>
+      <label>가구 <select id="piece"></select></label>
+      <div id="piece-tools" hidden>
+        <p class="message" id="piece-message" role="status"></p>
+        <div class="actions">
+          <button id="turn-left" type="button">왼쪽으로 돌리기</button>
+          <button id="turn-right" type="button">오른쪽으로 돌리기</button>
+        </div>
+        <div class="sizes">
+          <label>가로(cm) <input id="piece-width" type="number" inputmode="numeric" min="5" max="2000"></label>
+          <label>세로(cm) <input id="piece-depth" type="number" inputmode="numeric" min="5" max="2000"></label>
+          <label>높이(cm) <input id="piece-height" type="number" inputmode="numeric" min="1" max="500"></label>
+        </div>
+        <p class="hint" id="piece-source"></p>
+      </div>
+      <p class="message" id="plan-message" role="status"></p>
+      <div class="actions">
+        <button id="undo" class="secondary" type="button">되돌리기</button>
+        <button id="plan-home" class="secondary" type="button">처음 각도로</button>
+        <button id="plan-back" class="secondary" type="button">첫 화면으로</button>
+        <button id="plan-delete" class="secondary" type="button">이 방 지우기</button>
       </div>
     </section>
   </main>

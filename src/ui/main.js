@@ -1,5 +1,7 @@
 import { measure } from '../scan/measure.js';
 import { openScan, ScanFileError } from '../scan/open.js';
+import { readPlan } from '../plan/layout.js';
+import { PlanScreen } from './plan-screen.js';
 import { deleteRoom, listRooms, loadRoom, saveRoom } from './store.js';
 import { Viewer } from './viewer.js';
 
@@ -8,12 +10,13 @@ const setText = (id, text) => { get(id).textContent = text; };
 const metres = value => `${value.toFixed(2)} m`;
 
 let viewer;
+let planScreen;
 let current;
 let busy = false;
 let confirmDelete = false;
 
 function openScreen(screen) {
-  for (const id of ['home', 'working', 'result']) get(id).hidden = id !== screen;
+  for (const id of ['home', 'working', 'result', 'plan']) get(id).hidden = id !== screen;
   get(`${screen}-title`).focus();
 }
 
@@ -46,11 +49,40 @@ async function open(record, isNew) {
   }
 }
 
+function openPlan(record) {
+  current = record;
+  confirmDelete = false;
+  setText('plan-delete', '이 방 지우기');
+  setText('plan-message', '');
+  setText('plan-title', record.name);
+  openScreen('plan');
+  planScreen ??= new PlanScreen(plan => {
+    current.plan = plan;
+    void keep();
+  });
+  planScreen.open(record.plan);
+}
+
+const newRecord = values => ({ id: Date.now().toString(36), createdAt: new Date().toISOString(), ...values });
+
+async function openPlanFile(text) {
+  let plan = null;
+  try {
+    plan = readPlan(JSON.parse(text));
+  } catch { /* Not JSON: the message below covers it. */ }
+  if (!plan) {
+    setText('home-message', '방 파일이 아니거나 내용이 깨져 있습니다.');
+    return false;
+  }
+  openPlan(newRecord({ name: plan.name, plan }));
+  return true;
+}
+
 async function keep() {
   try {
     await saveRoom(current);
   } catch {
-    setText('result-message', '이 브라우저에 저장하지 못했습니다. 화면을 닫으면 사라집니다.');
+    setText(current?.plan ? 'plan-message' : 'result-message', '이 브라우저에 저장하지 못했습니다. 화면을 닫으면 사라집니다.');
   }
 }
 
@@ -77,6 +109,7 @@ function describe({ width, depth, height, drawn }) {
 async function openHome() {
   setText('home-message', '');
   viewer?.clear();
+  planScreen?.close();
   current = null;
   const rooms = await listRooms().catch(() => []);
   get('saved').hidden = !rooms.length;
@@ -87,7 +120,9 @@ async function openHome() {
     button.textContent = name;
     button.addEventListener('click', async () => {
       try {
-        await open(await loadRoom(id));
+        const record = await loadRoom(id);
+        if (record.plan) openPlan(record);
+        else await open(record);
       } catch {
         setText('home-message', '저장한 공간을 열지 못했습니다.');
       }
@@ -101,8 +136,12 @@ get('file').addEventListener('change', async event => {
   const [file] = event.target.files;
   event.target.value = '';
   if (!file) return;
+  if (/\.json$/i.test(file.name)) {
+    if (await openPlanFile(await file.text())) await keep();
+    return;
+  }
   const rooms = await listRooms().catch(() => []);
-  void open({ id: Date.now().toString(36), name: `공간 ${rooms.length + 1}`, createdAt: new Date().toISOString(), file }, true);
+  void open(newRecord({ name: `공간 ${rooms.length + 1}`, file }), true);
 });
 get('outside').addEventListener('click', () => viewer.lookFromOutside());
 get('inside').addEventListener('click', () => viewer.lookFromInside());
@@ -111,15 +150,28 @@ get('name').addEventListener('change', () => {
   get('name').value = current.name;
   void keep();
 });
-get('delete').addEventListener('click', async () => {
-  if (!confirmDelete) {
-    confirmDelete = true;
-    setText('delete', '한 번 더 누르면 지웁니다');
-    return;
+for (const id of ['delete', 'plan-delete']) {
+  get(id).addEventListener('click', async () => {
+    if (!confirmDelete) {
+      confirmDelete = true;
+      setText(id, '한 번 더 누르면 지웁니다');
+      return;
+    }
+    await deleteRoom(current.id).catch(() => {});
+    void openHome();
+  });
+}
+get('example').addEventListener('click', async () => {
+  try {
+    const response = await fetch('./rooms/example.json');
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    await openPlanFile(await response.text());
+  } catch (error) {
+    setText('home-message', '예시 방을 받지 못했습니다. 인터넷 연결을 확인해 주세요.');
+    console.error(error);
   }
-  await deleteRoom(current.id).catch(() => {});
-  void openHome();
 });
+get('plan-back').addEventListener('click', () => void openHome());
 get('back').addEventListener('click', () => void openHome());
 
 void openHome();
